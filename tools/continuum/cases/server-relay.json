@@ -1,0 +1,436 @@
+{
+  "section": "server-relay",
+  "spec": "https://github.com/codecustard/continuum/blob/main/docs/proposals/0010-server-relay.md",
+  "description": "Draft 0010: game servers in a shared place. message: serverMessage(place, from, n, at, body), the text a server signs. envelope: checkServerEnvelope(envelope, place list, last counter seen) → ok (and the body's t) or the first error, in the order malformed, unsigned, wrong-place, unknown-server, bad-signature, replay, bad-body (keys are raw Ed25519, base64url). visitor: visitorAction(rules, message) → apply or ignore. address: playerAddress(id, server); home: homeServer(address). same-roll: every server rolls the witnessed seed with the world's table and gets the same outcome (as the roll section).",
+  "place": {
+    "schema": "continuum.place/0",
+    "place": "suikoi/world:the-pond",
+    "servers": [
+      {
+        "name": "birdpals",
+        "key": "Zr5-Myx6RTMyvZ0Kf32wVfXF7xoGraZtmLOftoEMRzo"
+      },
+      {
+        "name": "pixel-hop",
+        "key": "C1E62bSSQBXKCQLtB5BE06xdvsIwbwaUjBDajrbjny0"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "group": "message",
+      "name": "move",
+      "input": {
+        "place": "suikoi/world:the-pond",
+        "from": "birdpals",
+        "n": 1,
+        "at": "2026-12-08T20:00:00Z",
+        "body": "{\"t\":\"move\",\"player\":\"pip\",\"place\":\"dock\",\"at\":{\"x\":0.5,\"y\":0.6}}"
+      },
+      "expect": "continuum.server/0\nsuikoi/world:the-pond\nbirdpals\n1\n2026-12-08T20:00:00Z\n{\"t\":\"move\",\"player\":\"pip\",\"place\":\"dock\",\"at\":{\"x\":0.5,\"y\":0.6}}"
+    },
+    {
+      "group": "message",
+      "name": "unicode body",
+      "input": {
+        "place": "suikoi/world:the-pond",
+        "from": "pixel-hop",
+        "n": 42,
+        "at": "2026-12-08T20:00:00Z",
+        "body": "{\"t\":\"say\",\"player\":\"mika\",\"text\":\"🐟 ñ\"}"
+      },
+      "expect": "continuum.server/0\nsuikoi/world:the-pond\npixel-hop\n42\n2026-12-08T20:00:00Z\n{\"t\":\"say\",\"player\":\"mika\",\"text\":\"🐟 ñ\"}"
+    },
+    {
+      "group": "envelope",
+      "name": "signed by a listed server",
+      "input": {
+        "envelope": {
+          "v": "continuum.server/0",
+          "place": "suikoi/world:the-pond",
+          "from": "birdpals",
+          "n": 1,
+          "at": "2026-12-08T20:00:00Z",
+          "body": "{\"t\":\"move\",\"player\":\"pip\",\"place\":\"dock\",\"at\":{\"x\":0.5,\"y\":0.6}}",
+          "sig": "2SWqh1_de-PhOhvnVULSBL_oADby2e9aFWI6pmq1YewM5Dgpg_T6VmPa1QKZzxYzSm46rcTH8gpgWDtiKxoeAw"
+        },
+        "last_n": -1
+      },
+      "expect": {
+        "ok": true,
+        "t": "move"
+      }
+    },
+    {
+      "group": "envelope",
+      "name": "unsigned",
+      "input": {
+        "envelope": {
+          "v": "continuum.server/0",
+          "place": "suikoi/world:the-pond",
+          "from": "birdpals",
+          "n": 1,
+          "at": "2026-12-08T20:00:00Z",
+          "body": "{\"t\":\"move\",\"player\":\"pip\",\"place\":\"dock\",\"at\":{\"x\":0.5,\"y\":0.6}}"
+        },
+        "last_n": -1
+      },
+      "expect": {
+        "ok": false,
+        "error": "unsigned"
+      }
+    },
+    {
+      "group": "envelope",
+      "name": "for another place",
+      "input": {
+        "envelope": {
+          "v": "continuum.server/0",
+          "place": "custard-savanna/world:the-savanna",
+          "from": "birdpals",
+          "n": 1,
+          "at": "2026-12-08T20:00:00Z",
+          "body": "{\"t\":\"move\",\"player\":\"pip\",\"place\":\"dock\",\"at\":{\"x\":0.5,\"y\":0.6}}",
+          "sig": "kZilpZA6Sls9jLxHCH0ejhtaNjLtcq0h4CeN6XKObEq3MQrFtq8BNfUNhEJMBMnTq-yVFNO4EkwXlH_aERilDQ"
+        },
+        "last_n": -1
+      },
+      "expect": {
+        "ok": false,
+        "error": "wrong-place"
+      }
+    },
+    {
+      "group": "envelope",
+      "name": "from a server the place does not list",
+      "input": {
+        "envelope": {
+          "v": "continuum.server/0",
+          "place": "suikoi/world:the-pond",
+          "from": "stranger",
+          "n": 1,
+          "at": "2026-12-08T20:00:00Z",
+          "body": "{\"t\":\"move\",\"player\":\"pip\",\"place\":\"dock\",\"at\":{\"x\":0.5,\"y\":0.6}}",
+          "sig": "1jLucr0x_A_DnFg51vz-htB4JUoukYeAxKj4YqY_r9YEqBvJ5s80dUO_pfvrLj0GeAuevH4zKr8vA8sdF6VtDA"
+        },
+        "last_n": -1
+      },
+      "expect": {
+        "ok": false,
+        "error": "unknown-server"
+      }
+    },
+    {
+      "group": "envelope",
+      "name": "signed with another server's key",
+      "input": {
+        "envelope": {
+          "v": "continuum.server/0",
+          "place": "suikoi/world:the-pond",
+          "from": "birdpals",
+          "n": 1,
+          "at": "2026-12-08T20:00:00Z",
+          "body": "{\"t\":\"move\",\"player\":\"pip\",\"place\":\"dock\",\"at\":{\"x\":0.5,\"y\":0.6}}",
+          "sig": "aCh7Yj54RgXa1aRB0HBesYIzy4cY1_K6G5SlPoFrf-CJv-KMWXcVUJ0fjUVvRCImJSXn9Ibhs965VHiSG_ESCg"
+        },
+        "last_n": -1
+      },
+      "expect": {
+        "ok": false,
+        "error": "bad-signature"
+      }
+    },
+    {
+      "group": "envelope",
+      "name": "body changed after signing",
+      "input": {
+        "envelope": {
+          "v": "continuum.server/0",
+          "place": "suikoi/world:the-pond",
+          "from": "birdpals",
+          "n": 1,
+          "at": "2026-12-08T20:00:00Z",
+          "body": "{\"t\":\"move\",\"player\":\"pip\",\"place\":\"forest\",\"at\":{\"x\":0.5,\"y\":0.6}}",
+          "sig": "2SWqh1_de-PhOhvnVULSBL_oADby2e9aFWI6pmq1YewM5Dgpg_T6VmPa1QKZzxYzSm46rcTH8gpgWDtiKxoeAw"
+        },
+        "last_n": -1
+      },
+      "expect": {
+        "ok": false,
+        "error": "bad-signature"
+      }
+    },
+    {
+      "group": "envelope",
+      "name": "counter not above the last one seen",
+      "input": {
+        "envelope": {
+          "v": "continuum.server/0",
+          "place": "suikoi/world:the-pond",
+          "from": "birdpals",
+          "n": 5,
+          "at": "2026-12-08T20:00:00Z",
+          "body": "{\"t\":\"move\",\"player\":\"pip\",\"place\":\"dock\",\"at\":{\"x\":0.5,\"y\":0.6}}",
+          "sig": "wZwY5hiN09xE-LeVPG4lYofo6At0zw41N-jWeKOu7YPokwHphUUIz_9lmYNrrBIbIuP9A8lrELRDG8Th2T2wDA"
+        },
+        "last_n": 5
+      },
+      "expect": {
+        "ok": false,
+        "error": "replay"
+      }
+    },
+    {
+      "group": "envelope",
+      "name": "counter above the last one seen",
+      "input": {
+        "envelope": {
+          "v": "continuum.server/0",
+          "place": "suikoi/world:the-pond",
+          "from": "pixel-hop",
+          "n": 6,
+          "at": "2026-12-08T20:00:00Z",
+          "body": "{\"t\":\"move\",\"player\":\"pip\",\"place\":\"dock\",\"at\":{\"x\":0.5,\"y\":0.6}}",
+          "sig": "ui-nZAQ9oPbEKr7DcXio6a0qCmM6x__QpwZgrwGbwvgWVvsMsk59W6R9RySkaro42Jjy7se-SJxMnTXFwKEBDw"
+        },
+        "last_n": 5
+      },
+      "expect": {
+        "ok": true,
+        "t": "move"
+      }
+    },
+    {
+      "group": "envelope",
+      "name": "signed, but the body is not a message",
+      "input": {
+        "envelope": {
+          "v": "continuum.server/0",
+          "place": "suikoi/world:the-pond",
+          "from": "birdpals",
+          "n": 1,
+          "at": "2026-12-08T20:00:00Z",
+          "body": "[1,2]",
+          "sig": "1tfppgEYLRinX6rBAOlPluQsx1RdORiX4p--2z_3nCUjn_dr0rc_lYnCiGtdLgfKjk9lvyK0zdNsvLAclgwrBQ"
+        },
+        "last_n": -1
+      },
+      "expect": {
+        "ok": false,
+        "error": "bad-body"
+      }
+    },
+    {
+      "group": "envelope",
+      "name": "negative counter",
+      "input": {
+        "envelope": {
+          "v": "continuum.server/0",
+          "place": "suikoi/world:the-pond",
+          "from": "birdpals",
+          "n": -1,
+          "at": "2026-12-08T20:00:00Z",
+          "body": "{\"t\":\"move\",\"player\":\"pip\",\"place\":\"dock\",\"at\":{\"x\":0.5,\"y\":0.6}}",
+          "sig": "2SWqh1_de-PhOhvnVULSBL_oADby2e9aFWI6pmq1YewM5Dgpg_T6VmPa1QKZzxYzSm46rcTH8gpgWDtiKxoeAw"
+        },
+        "last_n": -1
+      },
+      "expect": {
+        "ok": false,
+        "error": "malformed"
+      }
+    },
+    {
+      "group": "visitor",
+      "name": "move always applies",
+      "input": {
+        "rules": [
+          "look",
+          "fish",
+          "emote"
+        ],
+        "message": {
+          "t": "move",
+          "player": "pip@birdpals",
+          "place": "dock"
+        }
+      },
+      "expect": "apply"
+    },
+    {
+      "group": "visitor",
+      "name": "enter always applies",
+      "input": {
+        "rules": [
+          "look",
+          "fish",
+          "emote"
+        ],
+        "message": {
+          "t": "enter",
+          "player": "pip@birdpals"
+        }
+      },
+      "expect": "apply"
+    },
+    {
+      "group": "visitor",
+      "name": "a listed verb applies",
+      "input": {
+        "rules": [
+          "look",
+          "fish",
+          "emote"
+        ],
+        "message": {
+          "t": "act",
+          "player": "pip@birdpals",
+          "verb": "fish",
+          "target": "pond"
+        }
+      },
+      "expect": "apply"
+    },
+    {
+      "group": "visitor",
+      "name": "a verb not listed is ignored",
+      "input": {
+        "rules": [
+          "look",
+          "fish",
+          "emote"
+        ],
+        "message": {
+          "t": "act",
+          "player": "pip@birdpals",
+          "verb": "attack",
+          "target": "mika@pixel-hop"
+        }
+      },
+      "expect": "ignore"
+    },
+    {
+      "group": "visitor",
+      "name": "a namespaced verb not listed is ignored",
+      "input": {
+        "rules": [
+          "look",
+          "fish",
+          "emote"
+        ],
+        "message": {
+          "t": "act",
+          "player": "pip@birdpals",
+          "verb": "birdpals/trade"
+        }
+      },
+      "expect": "ignore"
+    },
+    {
+      "group": "visitor",
+      "name": "an unknown message is ignored",
+      "input": {
+        "rules": [
+          "look",
+          "fish",
+          "emote"
+        ],
+        "message": {
+          "t": "trade",
+          "player": "pip@birdpals"
+        }
+      },
+      "expect": "ignore"
+    },
+    {
+      "group": "visitor",
+      "name": "an act with no verb is ignored",
+      "input": {
+        "rules": [
+          "look",
+          "fish",
+          "emote"
+        ],
+        "message": {
+          "t": "act",
+          "player": "pip@birdpals"
+        }
+      },
+      "expect": "ignore"
+    },
+    {
+      "group": "address",
+      "name": "id and server",
+      "input": {
+        "id": "pip",
+        "server": "birdpals"
+      },
+      "expect": "pip@birdpals"
+    },
+    {
+      "group": "address",
+      "name": "bad id",
+      "input": {
+        "id": "Pip!",
+        "server": "birdpals"
+      },
+      "expect": null
+    },
+    {
+      "group": "address",
+      "name": "bad server",
+      "input": {
+        "id": "pip",
+        "server": "Bird Pals"
+      },
+      "expect": null
+    },
+    {
+      "group": "home",
+      "name": "pip@birdpals",
+      "input": "pip@birdpals",
+      "expect": "birdpals"
+    },
+    {
+      "group": "home",
+      "name": "mika@pixel-hop",
+      "input": "mika@pixel-hop",
+      "expect": "pixel-hop"
+    },
+    {
+      "group": "home",
+      "name": "pip",
+      "input": "pip",
+      "expect": null
+    },
+    {
+      "group": "home",
+      "name": "pip@",
+      "input": "pip@",
+      "expect": null
+    },
+    {
+      "group": "home",
+      "name": "a@b@c",
+      "input": "a@b@c",
+      "expect": null
+    },
+    {
+      "group": "same-roll",
+      "name": "a catch witnessed for pip@birdpals, rolled by birdpals and by pixel-hop",
+      "input": {
+        "world": "worlds/pond.world.json",
+        "table": "pond-catch",
+        "seed": "server-relay-0",
+        "servers": [
+          "birdpals",
+          "pixel-hop"
+        ]
+      },
+      "expect": {
+        "entry": 3,
+        "size": 27
+      }
+    }
+  ]
+}

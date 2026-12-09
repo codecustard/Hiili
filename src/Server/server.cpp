@@ -2581,6 +2581,8 @@ namespace {
     void Server::step(float deltaTime) {
         // Sculptures shared through Continuum that finished storing: their players are told (servercontinuum.cpp).
         stepContinuum();
+        // The shared place, when one is set: visitors in, this server's players out (servershared.cpp).
+        stepSharedPlace(deltaTime);
         // The world map: tiles drawn go out to who asked; with fog of war, where everyone stands is explored (each second).
         {
             MapService& map = mapService();

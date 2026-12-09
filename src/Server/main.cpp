@@ -102,6 +102,11 @@ static Tomulo::ServerConfig parseArguments(int argc, char* argv[]) {
             config.continuumPublisher = argv[++i];
             if (config.continuumPublisher == "off") config.continuumPublisher.clear();
             else if (config.continuumPublisher.compare(0, 7, "http://") != 0 && config.continuumPublisher.compare(0, 8, "https://") != 0) throw std::invalid_argument("--continuum-publisher is an http:// or https:// address of a Walrus publisher, or off");
+        } else if (arg == "--continuum-shared-relay" && hasValue) {
+            config.sharedRelay = argv[++i];
+            if (config.sharedRelay.compare(0, 5, "ws://") != 0) throw std::invalid_argument("--continuum-shared-relay is a ws:// address of a shared relay");
+        } else if (arg == "--continuum-shared-name" && hasValue) {
+            config.sharedName = argv[++i];
         } else if (arg == "--continuum-update-minutes" && hasValue) {
             config.continuumUpdateMinutes = std::stod(argv[++i]);
             if (!(config.continuumUpdateMinutes >= 0.0 && config.continuumUpdateMinutes <= 10080.0)) throw std::invalid_argument("--continuum-update-minutes must be 0 (only /continuum publish) to 10080");
@@ -151,7 +156,7 @@ static Tomulo::ServerConfig parseArguments(int argc, char* argv[]) {
             // New worlds use the hotspot generator (Terrain::HotspotSeedBit).
             config.terrainSeed = static_cast<uint32_t>(seed) | Tomulo::Terrain::HotspotSeedBit;
         } else {
-            throw std::invalid_argument("Unknown argument: " + arg + " (options: --bind ADDRESS, --port N, --tick-rate N, --snapshot-interval N, --max-clients N, --area-rate KB, --network-threads N, --water-step CM, --threads N, --bots N, --duration SECONDS, --stats, --world PATH, --max-objects N, --seed N, --fixed-spawn, --accounts PATH, --no-accounts, --chat-filter PATH, --reports PATH, --mail-webhook URL, --continuum-publisher URL|off, --continuum-update-minutes N, --idle-minutes N, --parcel-config PATH, --map-fog 0|1, --terrain-save-minutes N, --cluster HOST:PORT,..., --node N, --cluster-key KEY, --no-update-check, --version)");
+            throw std::invalid_argument("Unknown argument: " + arg + " (options: --bind ADDRESS, --port N, --tick-rate N, --snapshot-interval N, --max-clients N, --area-rate KB, --network-threads N, --water-step CM, --threads N, --bots N, --duration SECONDS, --stats, --world PATH, --max-objects N, --seed N, --fixed-spawn, --accounts PATH, --no-accounts, --chat-filter PATH, --reports PATH, --mail-webhook URL, --continuum-publisher URL|off, --continuum-update-minutes N, --continuum-shared-relay ws://HOST:PORT, --continuum-shared-name NAME, --idle-minutes N, --parcel-config PATH, --map-fog 0|1, --terrain-save-minutes N, --cluster HOST:PORT,..., --node N, --cluster-key KEY, --no-update-check, --version)");
         }
     }
     if (!config.clusterAddresses.empty() && config.clusterNode < 0) {

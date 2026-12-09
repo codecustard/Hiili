@@ -444,6 +444,7 @@ namespace Tomulo {
                 kept.ox = ox;
                 kept.oz = oz;
                 kept.shape.earth = plan.earth;
+                kept.shape.plots = plan.plots;  // (where its places are: the shared place, servershared.cpp)
                 kept.water = water;
                 kept.level = level;
                 continuumWaters.push_back(std::move(kept));

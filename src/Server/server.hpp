@@ -31,6 +31,7 @@
 #include "Game/storm.hpp"
 #include "accounts.hpp"
 #include "chatfilter.hpp"
+#include "continuumbridge.hpp"
 #include "continuumloader.hpp"
 #include "continuumpublisher.hpp"
 #include "mailer.hpp"
@@ -109,6 +110,13 @@ namespace Tomulo {
         // last version stored, so a restart does not start the wait again; the first update is a few minutes after the
         // start when one is due. Servers with bots, and a cluster's servers but the first, make none.
         double continuumUpdateMinutes = 0.0;
+        // A shared place (Continuum's draft 0010; Server/servershared.cpp): the Continuum world an admin last built here
+        // (/continuum pond) is also joined on this shared relay (--continuum-shared-relay ws://HOST:PORT), so players of other
+        // games' servers show up there as visitors (moving and waving only) and this server's players there show up in
+        // theirs (name, place and movement only). Empty (the default): off. --continuum-shared-name: this server's name in
+        // the place (its key is made beside the world file the first time, and the log gives the relay's place-list entry).
+        std::string sharedRelay;
+        std::string sharedName = "hiili";
         // Look for a newer Hiili server when starting and once a day after, and say so in the log (Net::UpdateCheck, read in
         // main.cpp). Off with --no-update-check.
         bool updateCheck = true;
@@ -2008,6 +2016,29 @@ namespace Tomulo {
             static constexpr double RunNear = 10.0;
             static constexpr double RunStraySeconds = 20.0;
             ContinuumRun continuumRun;
+            // The shared place (servershared.cpp): the line to the relay, the place joined, the counter of what was sent, this
+            // server's key, the visitors shown here (address -> their stand-in, a player of no server of the cluster:
+            // SharedVisitorNode), and where this server's players there were last said to be (player id -> place and spot).
+            static constexpr int SharedVisitorNode = 1000;
+            struct SharedVisitor {
+                uint32_t id = 0;
+                glm::dvec3 target = glm::dvec3(0.0);
+                double hopUntil = 0.0;
+            };
+            struct SharedMine {
+                std::string place;
+                double x = 0.0, y = 0.0, sentAt = 0.0;
+            };
+            SharedPlace::Link sharedLink;
+            std::string sharedRef;
+            uint64_t sharedN = 0;
+            uint32_t sharedUps = 0;
+            std::string sharedSeed;
+            std::map<std::string, SharedVisitor> sharedVisitors;
+            std::map<uint32_t, SharedMine> sharedMine;
+            void stepSharedPlace(float deltaTime);
+            void sharedSend(const std::string& body);
+            void sharedEnd();
             uint32_t continuumRuns = 0;
             void startContinuumRun(const ContinuumLoader::Done& done);
             void stepContinuumRun();

@@ -462,6 +462,11 @@ endif()
 add_executable(hiili_continuumprobe tools/continuumprobe.cpp)
 target_link_libraries(hiili_continuumprobe HiiliShared)
 
+# Shared place probe: Ed25519 and the signed envelopes of the shared place's line to a relay, against the conformance kit,
+# no server and no network. See tools/sharedplaceprobe.cpp.
+add_executable(hiili_sharedplaceprobe tools/sharedplaceprobe.cpp src/Server/continuumbridge.cpp src/Wallet/hash.cpp)
+target_link_libraries(hiili_sharedplaceprobe HiiliShared kas_vendor)
+
 # Update probe: the update check's version order and manifest reading (Net/updatecheck.hpp); --live fetches the published
 # manifest. See tools/updateprobe.cpp and docs/cra/update-manifest.md.
 add_executable(hiili_updateprobe tools/updateprobe.cpp)
