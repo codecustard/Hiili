@@ -182,6 +182,8 @@ Fights another game's fight in Hiili, round you, wave by wave, the boss last.
 
 **Makes:** each creature becomes the Hiili animal closest to its name, then its `is`, then its `like` (a stand-in when none fits, a big one for a boss). A wave too big is scaled down. The game's own numbers (health, speed) are read but not used, and listed for the admin. `/continuum run next` sends a wave off, `/continuum run stop` ends it.
 
+A foe with a picture of its own (a run's `body.file.foes[].art`, a path in the record's `assets`: a Walrus blob id, or for `continuum/<name>.run.json` a file next to it) is drawn as that picture: a flat figure of voxels, at most 40 on a side, that walks and falls as its animal does, with its own name over it. PNG and JPG are read; a WebP isn't (those foes stay their animal). The pictures go to every player with each wave (message `ContinuumLooks`) and are dropped when the run ends. A run's foes are matched to an animal by their name in `body.file.foes[]` ("Komodo dragon"), not their id.
+
 **Goes to:** nowhere. Nothing is written or stored.
 
 ## /continuum roll

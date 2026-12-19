@@ -2104,6 +2104,53 @@ namespace Tomulo {
             }
             return finish(r);
         }
+        std::vector<uint8_t> encode(const ContinuumLooksMessage& message) {
+            Writer w = begin(MessageType::ContinuumLooks);
+            const size_t looks = std::min(message.looks.size(), ContinuumLooksMessage::MaxLooks);
+            w.var(static_cast<uint32_t>(looks));
+            for (size_t i = 0; i < looks; i++) {
+                w.str(message.looks[i].name);
+                w.u8(message.looks[i].width);
+                w.u8(message.looks[i].height);
+                w.text(message.looks[i].rgba);
+            }
+            const size_t foes = std::min(message.foes.size(), ContinuumLooksMessage::MaxFoes);
+            w.var(static_cast<uint32_t>(foes));
+            for (size_t i = 0; i < foes; i++) {
+                w.u32(message.foes[i].animal);
+                w.u8(message.foes[i].look);
+                w.u8(message.foes[i].tall);
+            }
+            return w.take();
+        }
+        bool decode(const uint8_t* data, size_t size, ContinuumLooksMessage& message) {
+            Reader r(data, size);
+            if (!expect(r, MessageType::ContinuumLooks)) return false;
+            message = ContinuumLooksMessage();
+            const uint32_t looks = r.var();
+            if (looks > ContinuumLooksMessage::MaxLooks) return false;
+            for (uint32_t i = 0; i < looks && r.ok(); i++) {
+                ContinuumLooksMessage::Look look;
+                look.name = r.str();
+                look.width = r.u8();
+                look.height = r.u8();
+                look.rgba = r.text();
+                if (look.width == 0 || look.height == 0 || look.width > ContinuumLooksMessage::MaxSide || look.height > ContinuumLooksMessage::MaxSide
+                    || look.rgba.size() != static_cast<size_t>(look.width) * look.height * 4) return false;
+                message.looks.push_back(std::move(look));
+            }
+            const uint32_t foes = r.var();
+            if (foes > ContinuumLooksMessage::MaxFoes) return false;
+            for (uint32_t i = 0; i < foes && r.ok(); i++) {
+                ContinuumLooksMessage::Foe foe;
+                foe.animal = r.u32();
+                foe.look = r.u8();
+                foe.tall = r.u8();
+                if (foe.look >= message.looks.size() || foe.tall == 0) return false;
+                message.foes.push_back(foe);
+            }
+            return finish(r);
+        }
         std::vector<uint8_t> encode(const DestroyMessage& message) {
             Writer w = begin(MessageType::Destroy);
             w.u16(message.kind);

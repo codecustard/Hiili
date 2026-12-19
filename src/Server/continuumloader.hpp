@@ -35,6 +35,8 @@ namespace Tomulo {
                 std::string aggregator;
                 // An encounter (/continuum run): only read, not planned (Done::isEncounter).
                 bool encounter = false;
+                // A record read from the server's folder: its assets that are file names are read from this folder too.
+                std::string folder;
             };
             struct Done {
                 std::string admin;

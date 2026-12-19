@@ -181,6 +181,7 @@ namespace Tomulo {
                     tellPlayer(player, "/continuum run <walrus:<blob id> | name>: name is " + ContinuumFolder + "/<name>.run.json of the server's folder (a-z, 0-9 and - in the name)");
                     return;
                 }
+                job.folder = ContinuumFolder;
                 std::ifstream in(ContinuumFolder + "/" + source + ".run.json", std::ios::binary);
                 if (!in) {
                     tellPlayer(player, "No " + ContinuumFolder + "/" + source + ".run.json in the server's folder");
@@ -777,6 +778,14 @@ namespace Tomulo {
         // (Numbers from 1, never 0: 0 is no encounter's.)
         continuumRun.key = ++continuumRuns;
         continuumRun.encounter = done.encounter;
+        for (const Continuum::Look& look : done.encounter.looks) {
+            Net::ContinuumLooksMessage::Look sent;
+            sent.name = look.name.substr(0, 40);
+            sent.width = static_cast<uint8_t>(look.width);
+            sent.height = static_cast<uint8_t>(look.height);
+            sent.rgba.assign(look.rgba.begin(), look.rgba.end());
+            continuumRun.looks.looks.push_back(std::move(sent));
+        }
         continuumRun.admin = done.admin;
         continuumRun.at = body->transform.position;
         const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -821,12 +830,16 @@ namespace Tomulo {
                 if (id != 0) {
                     run.foes.push_back(id);
                     came++;
+                    if (foe.look >= 0 && static_cast<size_t>(foe.look) < run.looks.looks.size()) {
+                        run.looks.foes.push_back({id, static_cast<uint8_t>(foe.look), static_cast<uint8_t>(foe.boss ? 30 : 14)});
+                    }
                 }
             }
             if (foe.like != foe.as && here.find(foe.like + " as") == std::string::npos) {
                 here += (here.empty() ? "" : ", ") + foe.like + " as " + foe.as + (foe.matched ? "" : " (nothing like it here)");
             }
         }
+        if (!run.looks.looks.empty()) sendContinuumLooks();
         std::string said = "Wave " + std::to_string(run.wave + 1) + " of " + std::to_string(run.encounter.waves.size()) + (wave.name.empty() ? std::string() : ": " + wave.name);
         if (came < asked) {
             said += " (" + std::to_string(came) + " of its " + std::to_string(asked) + " here)";
@@ -933,5 +946,21 @@ namespace Tomulo {
         tellContinuumRun(said);
         continuumRun.on = false;
         continuumRun.foes.clear();
+        if (!continuumRun.looks.looks.empty()) {
+            continuumRun.looks = Net::ContinuumLooksMessage();
+            sendContinuumLooks();
+        }
+    }
+
+    void Server::sendContinuumLooks() {
+        // (Every player: one who walks up later already has them. Empty: the run is over.)
+        Net::ContinuumLooksMessage& message = continuumRun.looks;
+        if (message.foes.size() > Net::ContinuumLooksMessage::MaxFoes) {
+            message.foes.erase(message.foes.begin(), message.foes.end() - static_cast<std::ptrdiff_t>(Net::ContinuumLooksMessage::MaxFoes));
+        }
+        const std::vector<uint8_t> bytes = Net::encode(message);
+        for (const auto& entry : players) {
+            send(entry.second.peer, bytes, Net::ReliableChannel, true);
+        }
     }
 }

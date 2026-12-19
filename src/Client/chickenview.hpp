@@ -1,4 +1,6 @@
 #pragma once
+#include <unordered_map>
+#include <memory>
 
 #include <cstdint>
 #include <map>
@@ -48,6 +50,12 @@ namespace Tomulo {
             ~ChickenView();
             // Follows the latest list from the server, by real frame time (positions are eased towards the told ones).
             void update(const std::vector<Net::ChickenEntry>& told, float deltaTime);
+            // The /continuum run's foes drawn as their own pictures (Net::ContinuumLooksMessage, null: none), and a number
+            // that changes with each new message: those animals are drawn as a flat figure of voxels of their picture
+            // (createCutout, placeCutout) instead of their animal's parts, and walk and fall as it does.
+            void setLooks(std::shared_ptr<const Net::ContinuumLooksMessage> looks, uint32_t version);
+            // What a foe drawn as its picture is called (null: it is not one).
+            const std::string* cutoutName(uint32_t id) const;
             // The living chicken a ray passes closest to (within Net::MeleeReach of the player at from), 0 if none. A bird in the
             // air only with flying (a spell reaches it, a blade does not). forgiving (a melee blow): a wider aim (Net::MeleeMinRadius,
             // MeleeConeDegrees, and a small one close by at the feet), and of all it takes the nearest to the player.
@@ -216,7 +224,17 @@ namespace Tomulo {
                 // A ridden flyer: how far its wings are open (0 folded to 1 beating) and where in the beat they are.
                 float open = 0.0f;
                 float flapClock = 0.0f;
+                // Drawn as a picture of the /continuum run (setLooks): its look and height (m); -1 none.
+                int cutout = -1;
+                float tall = 1.4f;
             };
+            std::shared_ptr<const Net::ContinuumLooksMessage> looks;
+            uint32_t looksVersion = 0;
+            // Animal id -> (look, height in decimetres), from looks.
+            std::unordered_map<uint32_t, std::pair<uint8_t, uint8_t>> cutoutOf;
+            void wantCutout(uint32_t id, View& view);
+            void createCutout(View& view);
+            void placeCutout(View& view);
             Tomulo::Assets* assets;
             Tomulo::Scene* scene;
             std::map<uint32_t, View> chickens;

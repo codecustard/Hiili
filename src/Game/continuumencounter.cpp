@@ -216,6 +216,23 @@ namespace Tomulo {
                 }
                 holder = &*file;
             }
+            // A run's foes are described once (body.file.foes[]: id, name, art): matched by their name ("Komodo dragon"),
+            // not their id ("hb-komodo"), and drawn as their own picture when Hiili can read it.
+            std::map<std::string, std::pair<std::string, std::string>> described;
+            if (run) {
+                if (const auto foes = holder->find("foes"); foes != holder->end() && foes->is_array()) {
+                    for (const Json& f : *foes) {
+                        if (!f.is_object() || described.size() >= 64) continue;
+                        const std::string id = textOf(f, "id", 64);
+                        if (!id.empty()) described[id] = {textOf(f, "name", 64), textOf(f, "art", 128)};
+                    }
+                }
+            }
+            if (const auto assets = record.find("assets"); assets != record.end() && assets->is_object()) {
+                for (auto it = assets->begin(); it != assets->end() && out.assets.size() < 64; ++it) {
+                    if (it.value().is_string() && it.key().size() <= 128 && it.value().get<std::string>().size() <= 256) out.assets.push_back({it.key(), it.value().get<std::string>()});
+                }
+            }
             const auto wavesAt = holder->find("waves");
             if (wavesAt == holder->end() || !wavesAt->is_array() || wavesAt->empty()) {
                 error = run ? "no body.file.waves" : "no body.waves";
@@ -226,6 +243,7 @@ namespace Tomulo {
             if (const auto boss = holder->find("boss"); boss != holder->end() && boss->is_object()) {
                 bossWord = textOf(*boss, run ? "id" : "is", 64);
                 bossLike = run ? textOf(*boss, "id", 64) : textOf(*boss, "like", 64);
+                if (const auto d = described.find(bossWord); run && d != described.end() && !d->second.first.empty()) bossLike = d->second.first;
                 out.bossName = textOf(*boss, "name", 80);
                 if (out.bossName.empty()) out.bossName = bossLike;
             }
@@ -247,6 +265,10 @@ namespace Tomulo {
                     Foe foe;
                     foe.word = textOf(e, run ? "foe" : "is", 64);
                     foe.like = run ? foe.word : textOf(e, "like", 64);
+                    if (const auto d = described.find(foe.word); run && d != described.end()) {
+                        if (!d->second.first.empty()) foe.like = d->second.first;
+                        foe.art = d->second.second;
+                    }
                     if (foe.like.empty()) foe.like = foe.word;
                     if (foe.like.empty()) continue;
                     const auto count = e.find("count");
@@ -278,6 +300,7 @@ namespace Tomulo {
                     Foe foe;
                     foe.word = bossWord;
                     foe.like = bossLike.empty() ? bossWord : bossLike;
+                    if (const auto d = described.find(bossWord); d != described.end()) foe.art = d->second.second;
                     foe.boss = true;
                     foe.species = foeSpecies(foe.like, foe.word, true, foe.as, foe.matched);
                     last.foes.push_back(foe);

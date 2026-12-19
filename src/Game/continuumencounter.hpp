@@ -31,7 +31,23 @@ namespace Tomulo {
             uint8_t species = 0;
             std::string as;
             bool matched = false;
+            // A run's foe with a picture of its own (body.file.foes[].art, a path in the record's assets): that path, and
+            // its look in Encounter::looks once the loader has read it (-1: none, drawn as the Hiili animal).
+            std::string art;
+            int look = -1;
         };
+        // A foe's own picture, cut to what is not see-through and down to at most LookSide pixels on a side: RGBA, a row at
+        // a time from the top. Drawn in Hiili as a flat figure of voxels that walks as its animal does (Client/chickenview.cpp).
+        struct Look {
+            // Its picture's path, and the name of the first foe drawn with it ("Raider").
+            std::string art, name;
+            int width = 0, height = 0;
+            std::vector<uint8_t> rgba;
+        };
+        constexpr int LookSide = 40;
+        // A foe's picture from a file's bytes: PNG or JPG (a WebP is not read), cut to what is not see-through and shrunk
+        // to at most LookSide on a side (Game/continuummodel.cpp, where the picture reader is). False: not one Hiili reads.
+        bool readLook(const std::string& bytes, Look& look);
         struct Wave {
             std::string name;
             std::string tip;
@@ -44,6 +60,10 @@ namespace Tomulo {
             std::vector<Wave> waves;
             // What was read but not used (the game's own numbers), for the admin.
             std::vector<std::string> notes;
+            // The record's assets (path -> blob id, URL or file name), and the foes' pictures read from them
+            // (ContinuumLoader).
+            std::vector<std::pair<std::string, std::string>> assets;
+            std::vector<Look> looks;
         };
         // At most this many waves and creature entries in one wave are read, and this many of one entry.
         constexpr size_t MaxWaves = 32, MaxWaveEntries = 32;

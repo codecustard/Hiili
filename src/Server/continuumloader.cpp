@@ -1,9 +1,14 @@
 #include "continuumloader.hpp"
 
+#include <algorithm>
 #include <chrono>
+#include <map>
 
 #include "Game/continuumshapes.hpp"
 #include "Net/http.hpp"
+
+#include <fstream>
+
 
 namespace Tomulo {
     namespace {
@@ -18,6 +23,52 @@ namespace Tomulo {
                 return false;
             }
             return true;
+        }
+
+        // The foes' pictures of an encounter: each asset fetched once (a Walrus blob id from the aggregator, a file name
+        // from the folder the record came from), read, and given to the foes that use it. What can't be read is said, and
+        // those foes are drawn as their Hiili animal.
+        void readLooks(const ContinuumLoader::Job& job, Continuum::Encounter& encounter) {
+            std::map<std::string, int> byArt;
+            for (Continuum::Wave& wave : encounter.waves) {
+                for (Continuum::Foe& foe : wave.foes) {
+                    if (foe.art.empty()) continue;
+                    auto known = byArt.find(foe.art);
+                    if (known == byArt.end()) {
+                        int index = -1;
+                        std::string value;
+                        for (const auto& asset : encounter.assets) {
+                            if (asset.first == foe.art) value = asset.second;
+                        }
+                        if (value.compare(0, 7, "walrus:") == 0) value = value.substr(7);
+                        bool blobId = value.size() >= 40 && value.size() <= 64;
+                        for (char c : value) blobId = blobId && ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_');
+                        bool fileName = !job.folder.empty() && !value.empty() && value.size() <= 128 && value.find("..") == std::string::npos && value.front() != '/';
+                        for (char c : value) fileName = fileName && ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '/');
+                        std::string bytes, error;
+                        bool got = false;
+                        if (blobId) {
+                            got = fetch(job.aggregator, value, bytes, error);
+                        } else if (fileName) {
+                            std::ifstream in(job.folder + "/" + value, std::ios::binary);
+                            bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+                            got = in.good() || !bytes.empty();
+                        }
+                        Continuum::Look look;
+                        look.art = foe.art;
+                        look.name = foe.like;
+                        if (got && encounter.looks.size() < 32 && Continuum::readLook(bytes, look)) {
+                            index = static_cast<int>(encounter.looks.size());
+                            encounter.looks.push_back(std::move(look));
+                        } else {
+                            encounter.notes.push_back(foe.art + (got ? " is no PNG or JPG Hiili reads" : " wasn't found") + ": its foes are drawn as Hiili animals");
+                        }
+                        known = byArt.emplace(foe.art, index).first;
+                    }
+                    foe.look = known->second;
+                }
+            }
+            if (!encounter.looks.empty()) encounter.notes.push_back(std::to_string(encounter.looks.size()) + " of its foes drawn as their own pictures");
         }
     }
 
@@ -87,6 +138,7 @@ namespace Tomulo {
         if (job.encounter) {
             result.isEncounter = true;
             result.ok = Continuum::readEncounter(text, result.encounter, result.error);
+            if (result.ok) readLooks(job, result.encounter);
             result.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
             return result;
         }

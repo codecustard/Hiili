@@ -286,6 +286,8 @@ namespace Tomulo {
     //                                                when nothing is left of it), or Rejected
     //   PetName        server -> client  reliable    animal u32, name str, owner str: what a tagged animal in our snapshots is called and
     //                                                whose it is (once per animal, again when it is renamed)
+    //   ContinuumLooks server -> client  reliable    looks var, looks x (name str, width u8, height u8, rgba text), foes var, foes x (animal u32,
+    //                                                look u8, tall u8 dm): how the /continuum run's foes with pictures of their own look
     //   ContinuumBeasts client -> server reliable    count var, count x (id str, record text, glb text): an admin's /continuum publish
     //                                                with the beasts as Continuum records and models, made by the client, which has
     //                                                the textures (Client/continuummobs.hpp); the server checks each
@@ -311,7 +313,7 @@ namespace Tomulo {
     // changed voxels with their new absolute values; requestId tells the digging client which of
     // its predicted edits the server confirmed (0 for slumping and sync).
     namespace Net {
-        constexpr uint16_t ProtocolVersion = 195;
+        constexpr uint16_t ProtocolVersion = 196;
         // The Terms of Service a new login has to accept: raise this when they change enough to ask again. The server keeps which
         // one each account accepted, and when.
         constexpr uint16_t TermsVersion = 1;
@@ -513,7 +515,9 @@ namespace Tomulo {
             ShipPieces = 115,
             Season = 116,
             // An admin's /continuum publish with the beasts (Client/continuummobs.hpp).
-            ContinuumBeasts = 117
+            ContinuumBeasts = 117,
+            // How a /continuum run's foes with pictures of their own look (Game/continuumencounter.hpp).
+            ContinuumLooks = 118
         };
 
         // Sent as ENet disconnect data.
@@ -1608,6 +1612,28 @@ namespace Tomulo {
             };
             std::vector<Beast> beasts;
         };
+        // The foes of the /continuum run on that have pictures of their own (Continuum::Look): the pictures, and which foe
+        // (an animal id in the snapshots) wears which, how tall. Sent to every player when a wave comes; empty when the run
+        // ends. The client draws those animals as their picture, a flat figure of voxels (Client/chickenview.cpp).
+        struct ContinuumLooksMessage {
+            static constexpr size_t MaxLooks = 32, MaxFoes = 1024;
+            static constexpr int MaxSide = 40;
+            struct Look {
+                // What it is called ("Raider"), shown over it instead of its animal's name.
+                std::string name;
+                uint8_t width = 0, height = 0;
+                // width x height RGBA, a row at a time from the top; alpha 0 or 255.
+                std::string rgba;
+            };
+            struct Foe {
+                uint32_t animal = 0;
+                uint8_t look = 0;
+                // Its height, decimetres.
+                uint8_t tall = 12;
+            };
+            std::vector<Look> looks;
+            std::vector<Foe> foes;
+        };
         struct FishMessage {
             // Client: cast the float onto the water at point (Game/fishing.hpp) with the rod of tier kind (Fishing::rodTier),
             // or reel in. Server: the float is out and a
@@ -2063,6 +2089,7 @@ namespace Tomulo {
         std::vector<uint8_t> encode(const StatueInfoMessage& message);
         std::vector<uint8_t> encode(const StatueNameMessage& message);
         std::vector<uint8_t> encode(const ContinuumBeastsMessage& message);
+        std::vector<uint8_t> encode(const ContinuumLooksMessage& message);
         std::vector<uint8_t> encode(const StatuePackMessage& message);
         std::vector<uint8_t> encode(const CloneMessage& message);
         std::vector<uint8_t> encode(const DismantleMessage& message);
@@ -2163,6 +2190,7 @@ namespace Tomulo {
         bool decode(const uint8_t* data, size_t size, StatueInfoMessage& message);
         bool decode(const uint8_t* data, size_t size, StatueNameMessage& message);
         bool decode(const uint8_t* data, size_t size, ContinuumBeastsMessage& message);
+        bool decode(const uint8_t* data, size_t size, ContinuumLooksMessage& message);
         bool decode(const uint8_t* data, size_t size, StatuePackMessage& message);
         bool decode(const uint8_t* data, size_t size, CloneMessage& message);
         bool decode(const uint8_t* data, size_t size, DismantleMessage& message);

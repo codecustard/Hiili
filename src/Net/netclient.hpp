@@ -1,4 +1,5 @@
 #pragma once
+#include <memory>
 
 #include <cstdint>
 #include <deque>
@@ -290,6 +291,10 @@ namespace Tomulo {
             void sendPetTag(uint32_t animal, const std::string& name);
             // What a tagged animal we have seen is called and whose it is (PetName), null if we were not told.
             const Net::PetTagMessage* petName(uint32_t animal) const;
+            // The /continuum run's foes drawn as their own pictures (ContinuumLooks; null: none), and a number that changes
+            // with each message.
+            std::shared_ptr<const Net::ContinuumLooksMessage> continuumLooks() const { return looks; }
+            uint32_t continuumLooksVersion() const { return looksVersion; }
             // Our own pose in the newest snapshot: 0 standing, 1 sitting, 2 lying (Building::SeatPose), and where the server
             // holds the body then.
             uint8_t ownPose() const;
@@ -472,6 +477,8 @@ namespace Tomulo {
             // The animals told of, by id, as last told (ChickenEntry::toldAt).
             std::unordered_map<uint32_t, Net::ChickenEntry> animals;
             std::unordered_map<uint32_t, Net::PetTagMessage> petNames;
+            std::shared_ptr<const Net::ContinuumLooksMessage> looks;
+            uint32_t looksVersion = 0;
             void handlePacket(const uint8_t* data, size_t size);
             void send(const std::vector<uint8_t>& bytes, uint8_t channel, bool reliable);
             void destroyHost();

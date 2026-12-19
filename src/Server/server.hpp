@@ -1997,6 +1997,8 @@ namespace Tomulo {
                 double waveStarted = 0.0, nextWaveAt = 0.0, emptySince = -1.0, lastLook = 0.0;
                 // When each foe was last within RunNear of a living player (steady seconds).
                 std::map<uint32_t, double> lastNear;
+                // The foes drawn as their own pictures (Net::ContinuumLooksMessage), told to every player with each wave.
+                Net::ContinuumLooksMessage looks;
             };
             static constexpr int RunWaveFoes = 40;
             static constexpr double RunPauseSeconds = 6.0;
@@ -2014,6 +2016,7 @@ namespace Tomulo {
             void continuumWave();
             void endContinuumRun(const std::string& said);
             void tellContinuumRun(const std::string& text);
+            void sendContinuumLooks();
             // Hiili as one Continuum world (Game/continuumworld.hpp): every item kind and every statue standing in the world,
             // stored on Walrus (testnet) by the publisher's thread when an admin asks (/continuum publish), or every
             // continuumUpdateMinutes when that is set (stepContinuum); who asked is told how it went; everyone's

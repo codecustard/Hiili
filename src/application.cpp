@@ -2748,6 +2748,10 @@ namespace Tomulo {
                 name = std::string(Tomulo::Npc::name(animal.species)) + (Tomulo::Npc::festive(animal.species) ? std::string() : "  Lv " + std::to_string(Net::combatLevel(animal.species)));
                 name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
             }
+            // A /continuum run's foe drawn as its own picture: by its own name ("Raider  Lv 33").
+            if (const std::string* own = chickenView->cutoutName(animal.id); own != nullptr) {
+                name = *own + "  Lv " + std::to_string(Net::combatLevel(animal.species));
+            }
             if (const Net::PetTagMessage* pet = animal.pet && net != nullptr ? net->petName(animal.id) : nullptr; pet != nullptr && !pet->name.empty()) {
                 if (Tomulo::Chickens::koi(animal.species)) {
                     // A koi is a fish of its kind, "Kohaku koi", never young (its size is its own).
@@ -2833,6 +2837,7 @@ namespace Tomulo {
         if (net == nullptr || chickenView == nullptr) {
             return;
         }
+        chickenView->setLooks(net->continuumLooks(), net->continuumLooksVersion());
         chickenView->update(net->getChickens(), static_cast<float>(frameSeconds));
         updateMobLabels();
         // Animals in lava burn (the server takes their health): flames lick up them as up a burning player.

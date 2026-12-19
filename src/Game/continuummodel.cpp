@@ -5,6 +5,7 @@
 
 #include "Game/continuumsculpt.hpp"
 
+#include "Game/continuumencounter.hpp"
 #include "tinygltf/json.hpp"
 
 #define STB_IMAGE_STATIC
@@ -738,6 +739,61 @@ namespace Tomulo {
             }
             error = bytes.size() >= 8 && (bytes.compare(1, 3, "PNG") == 0 || bytes.compare(0, 2, "\xFF\xD8") == 0) ? "a picture, not a model" : "not a model Hiili reads (GLB, glTF or .vox)";
             return false;
+        }
+    }
+
+    namespace Continuum {
+        // A foe's picture (Continuum::Look) from its bytes: PNG or JPG (stb_image; a WebP is not read), cut to what is not
+        // see-through and box-shrunk to at most LookSide on a side. False: not a picture Hiili reads.
+        bool readLook(const std::string& bytes, Continuum::Look& look) {
+            int w = 0, h = 0, n = 0;
+            if (bytes.empty() || bytes.size() > 4 * 1024 * 1024) return false;
+            if (!stbi_info_from_memory(reinterpret_cast<const stbi_uc*>(bytes.data()), static_cast<int>(bytes.size()), &w, &h, &n) || w <= 0 || h <= 0 || w > 4096 || h > 4096) return false;
+            stbi_uc* pixels = stbi_load_from_memory(reinterpret_cast<const stbi_uc*>(bytes.data()), static_cast<int>(bytes.size()), &w, &h, &n, 4);
+            if (pixels == nullptr) return false;
+            int x0 = w, y0 = h, x1 = -1, y1 = -1;
+            for (int y = 0; y < h; y++) {
+                for (int x = 0; x < w; x++) {
+                    if (pixels[(y * w + x) * 4 + 3] >= 128) {
+                        x0 = std::min(x0, x); x1 = std::max(x1, x);
+                        y0 = std::min(y0, y); y1 = std::max(y1, y);
+                    }
+                }
+            }
+            if (x1 < 0) {
+                stbi_image_free(pixels);
+                return false;
+            }
+            const int cw = x1 - x0 + 1, ch = y1 - y0 + 1;
+            const int step = std::max(1, (std::max(cw, ch) + LookSide - 1) / LookSide);
+            look.width = (cw + step - 1) / step;
+            look.height = (ch + step - 1) / step;
+            look.rgba.assign(static_cast<size_t>(look.width * look.height * 4), 0);
+            for (int ly = 0; ly < look.height; ly++) {
+                for (int lx = 0; lx < look.width; lx++) {
+                    // The cell's average colour over its solid pixels; solid when half of it is.
+                    double r = 0, g = 0, b = 0;
+                    int solid = 0, all = 0;
+                    for (int y = y0 + ly * step; y < std::min(y1 + 1, y0 + (ly + 1) * step); y++) {
+                        for (int x = x0 + lx * step; x < std::min(x1 + 1, x0 + (lx + 1) * step); x++) {
+                            const stbi_uc* p = pixels + (y * w + x) * 4;
+                            all++;
+                            if (p[3] >= 128) {
+                                solid++;
+                                r += p[0]; g += p[1]; b += p[2];
+                            }
+                        }
+                    }
+                    if (all == 0 || solid * 2 < all) continue;
+                    uint8_t* o = &look.rgba[static_cast<size_t>((ly * look.width + lx) * 4)];
+                    o[0] = static_cast<uint8_t>(r / solid);
+                    o[1] = static_cast<uint8_t>(g / solid);
+                    o[2] = static_cast<uint8_t>(b / solid);
+                    o[3] = 255;
+                }
+            }
+            stbi_image_free(pixels);
+            return true;
         }
     }
 }

@@ -993,6 +993,14 @@ namespace Tomulo {
                 }
                 break;
             }
+            case Net::MessageType::ContinuumLooks: {
+                auto told = std::make_shared<Net::ContinuumLooksMessage>();
+                if (Net::decode(data, size, *told)) {
+                    looks = told->looks.empty() ? nullptr : std::move(told);
+                    looksVersion++;
+                }
+                break;
+            }
             case Net::MessageType::PetName: {
                 Net::PetTagMessage name;
                 if (Net::decode(data, size, name, Net::MessageType::PetName)) {

@@ -83,7 +83,124 @@ namespace Tomulo {
         }
     }
 
+    void ChickenView::setLooks(std::shared_ptr<const Net::ContinuumLooksMessage> told, uint32_t version) {
+        if (version == looksVersion) {
+            return;
+        }
+        looksVersion = version;
+        looks = std::move(told);
+        cutoutOf.clear();
+        if (looks != nullptr) {
+            for (const Net::ContinuumLooksMessage::Foe& foe : looks->foes) {
+                cutoutOf[foe.animal] = {foe.look, foe.tall};
+            }
+        }
+        // The ones we see already: made again as they now look.
+        for (auto& entry : chickens) {
+            wantCutout(entry.first, entry.second);
+        }
+    }
+
+    const std::string* ChickenView::cutoutName(uint32_t id) const {
+        const auto found = cutoutOf.find(id);
+        if (found == cutoutOf.end() || looks == nullptr || found->second.first >= looks->looks.size() || looks->looks[found->second.first].name.empty()) {
+            return nullptr;
+        }
+        return &looks->looks[found->second.first].name;
+    }
+
+    void ChickenView::wantCutout(uint32_t id, View& view) {
+        const auto found = cutoutOf.find(id);
+        const int cutout = found != cutoutOf.end() ? static_cast<int>(found->second.first) : -1;
+        const float tall = found != cutoutOf.end() ? static_cast<float>(found->second.second) * 0.1f : view.tall;
+        if (cutout == view.cutout && tall == view.tall) {
+            return;
+        }
+        remove(view);
+        view.cutout = cutout;
+        view.tall = tall;
+        createParts(view);
+    }
+
+    void ChickenView::createCutout(View& view) {
+        // One model a picture (for this message): a cell of voxels for every solid pixel, two deep, the picture standing
+        // up along the way it faces (+X, its left edge in front), its feet at 0 and its middle on the axis. Only the faces
+        // that show are made.
+        const Net::ContinuumLooksMessage::Look& look = looks->looks[static_cast<size_t>(view.cutout)];
+        const std::string name = "continuum:look:" + std::to_string(looksVersion) + ":" + std::to_string(view.cutout);
+        Tomulo::Model* model = assets->findModel(name);
+        if (model == nullptr) {
+            const int w = look.width, h = look.height;
+            auto solid = [&](int x, int y) {
+                return x >= 0 && y >= 0 && x < w && y < h && static_cast<uint8_t>(look.rgba[static_cast<size_t>((y * w + x) * 4 + 3)]) >= 128;
+            };
+            std::vector<Tomulo::Vertex> vertices;
+            std::vector<uint32_t> indices;
+            auto quad = [&](const glm::vec3& a, const glm::vec3& b, const glm::vec3& c, const glm::vec3& d, const glm::vec3& normal, const glm::vec3& colour) {
+                const uint32_t base = static_cast<uint32_t>(vertices.size());
+                for (const glm::vec3& p : {a, b, c, d}) {
+                    Tomulo::Vertex v{};
+                    v.pos = p;
+                    v.color = colour;
+                    v.texCoord = glm::vec2(0.5f);
+                    v.normal = normal;
+                    vertices.push_back(v);
+                }
+                for (uint32_t i : {0u, 1u, 2u, 0u, 2u, 3u}) indices.push_back(base + i);
+            };
+            const float depth = 1.0f;
+            for (int y = 0; y < h; y++) {
+                for (int x = 0; x < w; x++) {
+                    if (!solid(x, y)) continue;
+                    const uint8_t* p = reinterpret_cast<const uint8_t*>(&look.rgba[static_cast<size_t>((y * w + x) * 4)]);
+                    const glm::vec3 colour(p[0] / 255.0f, p[1] / 255.0f, p[2] / 255.0f);
+                    // Picture x to -X (its left in front), picture y down from the top to Y up from the feet.
+                    const float x0 = static_cast<float>(w) * 0.5f - static_cast<float>(x + 1), x1 = x0 + 1.0f;
+                    const float y0 = static_cast<float>(h - 1 - y), y1 = y0 + 1.0f;
+                    const float z0 = -depth, z1 = depth;
+                    quad({x0, y0, z1}, {x1, y0, z1}, {x1, y1, z1}, {x0, y1, z1}, {0, 0, 1}, colour);
+                    quad({x1, y0, z0}, {x0, y0, z0}, {x0, y1, z0}, {x1, y1, z0}, {0, 0, -1}, colour);
+                    if (!solid(x, y - 1)) quad({x0, y1, z1}, {x1, y1, z1}, {x1, y1, z0}, {x0, y1, z0}, {0, 1, 0}, colour);
+                    if (!solid(x, y + 1)) quad({x0, y0, z0}, {x1, y0, z0}, {x1, y0, z1}, {x0, y0, z1}, {0, -1, 0}, colour * 0.8f);
+                    if (!solid(x - 1, y)) quad({x1, y0, z1}, {x1, y0, z0}, {x1, y1, z0}, {x1, y1, z1}, {1, 0, 0}, colour * 0.9f);
+                    if (!solid(x + 1, y)) quad({x0, y0, z0}, {x0, y0, z1}, {x0, y1, z1}, {x0, y1, z0}, {-1, 0, 0}, colour * 0.9f);
+                }
+            }
+            if (vertices.empty()) {
+                return;
+            }
+            model = assets->createModel(name, vertices, indices);
+        }
+        Tomulo::GameObject& object = scene->addObject("animal", model, assets->loadMaterial("textures/beast_white.png"));
+        object.solid = false;
+        view.parts.push_back(object.id);
+    }
+
+    void ChickenView::placeCutout(View& view) {
+        if (view.parts.empty() || looks == nullptr) {
+            return;
+        }
+        Tomulo::GameObject* object = scene->findById(view.parts[0]);
+        if (object == nullptr) {
+            return;
+        }
+        // A cell's size so it stands its height; walking it bobs and rocks a little; dead it lies on its side.
+        const Net::ContinuumLooksMessage::Look& look = looks->looks[static_cast<size_t>(view.cutout)];
+        const float cell = view.tall / static_cast<float>(std::max<uint8_t>(1, look.height));
+        const float alive = 1.0f - std::clamp(view.lying * 2.0f, 0.0f, 1.0f);
+        const float moving = std::clamp(view.speed / 1.5f, 0.0f, 1.0f) * alive;
+        const float bob = moving * 0.06f * view.tall * std::fabs(std::sin(view.phase));
+        const float rock = moving * 5.0f * std::sin(view.phase);
+        object->transform = Tomulo::Transform(view.position + glm::dvec3(0.0, bob, 0.0), glm::vec3(rock, view.yaw, 90.0f * view.lying), glm::vec3(cell));
+        object->previous = object->transform;
+        object->visible = true;
+    }
+
     void ChickenView::createParts(View& view) {
+        if (view.cutout >= 0 && looks != nullptr && static_cast<size_t>(view.cutout) < looks->looks.size()) {
+            createCutout(view);
+            return;
+        }
         if (view.species == Net::Species::Krikkenkakkelkookel) {
             createBossParts(view);
             return;
@@ -197,6 +314,10 @@ namespace Tomulo {
     }
 
     void ChickenView::place(View& view) {
+        if (view.cutout >= 0) {
+            placeCutout(view);
+            return;
+        }
         if (Tomulo::Chickens::bird(view.species)) {
             placeBird(view);
             return;
@@ -356,12 +477,16 @@ namespace Tomulo {
                 view.wings = entry.wings;
                 view.shiny = entry.shiny;
                 view.person = entry.person;
+                if (const auto look = cutoutOf.find(entry.id); look != cutoutOf.end()) {
+                    view.cutout = look->second.first;
+                    view.tall = static_cast<float>(look->second.second) * 0.1f;
+                }
                 createParts(view);
                 found = chickens.emplace(entry.id, view).first;
             }
             View& view = found->second;
             // (A hybrid's head, tail, wings or shine told late, or changed: its parts made again.)
-            if (view.head != entry.head || view.tail != entry.tail || view.wings != entry.wings || view.shiny != entry.shiny) {
+            if (view.cutout < 0 && (view.head != entry.head || view.tail != entry.tail || view.wings != entry.wings || view.shiny != entry.shiny)) {
                 remove(view);
                 view.head = entry.head;
                 view.tail = entry.tail;
